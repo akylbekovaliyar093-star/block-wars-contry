@@ -25,8 +25,8 @@ public class BlockWars {
 
     private void addCreative(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS) {
-            event.accept(ModItems.RED_BLOCK_ITEM);
-            event.accept(ModItems.BLUE_BLOCK_ITEM);
+            event.accept(ModItems.RED_BLOCK_ITEM.get());
+            event.accept(ModItems.BLUE_BLOCK_ITEM.get());
         }
     }
 }
