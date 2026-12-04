@@ -1,8 +1,8 @@
-
 package com.example.blockwars.block;
 
 import com.example.blockwars.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
@@ -11,6 +11,8 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class FactionBlock extends Block {
+    private static final int SPREAD_INTERVAL_TICKS = 20; // 20 ticks = 1 second
+
     public enum Faction {
         RED, BLUE
     }
@@ -23,33 +25,41 @@ public class FactionBlock extends Block {
     }
 
     @Override
-    public void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        if (level.isClientSide || random.nextInt(5) != 0) {
-            return;
-        }
+    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean moving) {
+        super.onPlace(state, level, pos, oldState, moving);
 
-        net.minecraft.core.Direction direction =
-                net.minecraft.core.Direction.values()[random.nextInt(6)];
+        // Start this block's repeating server-side spread timer.
+        if (!level.isClientSide && !oldState.is(state.getBlock())) {
+            level.scheduleTick(pos, this, SPREAD_INTERVAL_TICKS);
+        }
+    }
+
+    @Override
+    public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        // Pick one of the six directly adjacent positions once per second.
+        Direction direction = Direction.values()[random.nextInt(Direction.values().length)];
         BlockPos targetPos = pos.relative(direction);
 
-        if (!level.hasChunkAt(targetPos)) return;
+        if (level.hasChunkAt(targetPos)) {
+            BlockState target = level.getBlockState(targetPos);
 
-        BlockState target = level.getBlockState(targetPos);
-        if (target.isAir()) return;
+            // Factions spread only onto non-air blocks and do not replace themselves.
+            if (!target.isAir() && !target.is(this)) {
+                Block red = ModBlocks.RED_BLOCK.get();
+                Block blue = ModBlocks.BLUE_BLOCK.get();
+                Block enemy = faction == Faction.RED ? blue : red;
 
-        Block red = ModBlocks.RED_BLOCK.get();
-        Block blue = ModBlocks.BLUE_BLOCK.get();
-        Block enemy = faction == Faction.RED ? blue : red;
-
-        if (target.is(this)) return;
-
-        if (target.is(enemy)) {
-            if (random.nextBoolean()) {
-                level.setBlock(targetPos, defaultBlockState(), Block.UPDATE_ALL);
+                // Preserve the existing battle behavior: an enemy block has a
+                // 50% chance to be converted; other non-air blocks are converted.
+                if (!target.is(enemy) || random.nextBoolean()) {
+                    level.setBlock(targetPos, defaultBlockState(), Block.UPDATE_ALL);
+                }
             }
-        } else {
-            level.setBlock(targetPos, defaultBlockState(), Block.UPDATE_ALL);
+        }
+
+        // Keep spreading every second while this block remains in the world.
+        if (level.getBlockState(pos).is(this)) {
+            level.scheduleTick(pos, this, SPREAD_INTERVAL_TICKS);
         }
     }
 }
-
